@@ -274,6 +274,87 @@ function construct_device!(
     return
 end
 
+
+function construct_device!(
+    container::OptimizationContainer,
+    sys::PSY.System,
+    ::ArgumentConstructStage,
+    model::DeviceModel{L, PowerLoadShift},
+    network_model::NetworkModel{<:PM.AbstractActivePowerModel},
+) where {L <: PSY.ControllableLoad}
+    devices =
+        get_available_components(model,
+            sys,
+        )
+
+    add_variables!(container, ShiftActivePowerVariable, devices, PowerLoadShift())
+
+    # Add Parameters to expressions
+    add_to_expression!(
+        container,
+        ActivePowerBalance,
+        ActivePowerTimeSeriesParameter,
+        devices,
+        model,
+        network_model,
+    )
+
+    # Add Variables to expressions
+    add_to_expression!(
+        container,
+        ActivePowerBalance,
+        ShiftActivePowerVariable,
+        devices,
+        model,
+        network_model,
+    )
+
+    add_parameters!(container, ActivePowerTimeSeriesParameter, devices, model)
+    add_parameters!(container, UpperBoundActivePowerTimeSeriesParameter, devices, model)
+    add_parameters!(container, LowerBoundActivePowerTimeSeriesParameter, devices, model)
+
+    add_expressions!(container, ProductionCostExpression, devices, model)
+    return
+end
+
+function construct_device!(
+    container::OptimizationContainer,
+    sys::PSY.System,
+    ::ModelConstructStage,
+    model::DeviceModel{L, PowerLoadShift},
+    network_model::NetworkModel{<:PM.AbstractActivePowerModel},
+) where {L <: PSY.ControllableLoad}
+    devices =
+        get_available_components(model,
+            sys,
+        )
+
+    add_constraints!(
+        container,
+        ShiftedActivePowerBalanceConstraint,
+        ShiftedActivePowerVariable,
+        devices,
+    )
+    add_constraints!(
+        container,
+        ShiftedActivePowerVariableLimitsConstraint,
+        ShiftedActivePowerVariable,
+        devices,
+    )
+    add_constraints!(
+        OptimizationContainer,
+        ShiftedActivePowerForwardConstraint,
+        ShiftedActivePowerVariable,
+        devices,
+    )
+    add_feedforward_constraints!(container, model, devices)
+
+    objective_function!(container, devices, model, get_network_formulation(network_model))
+
+    add_constraint_dual!(container, sys, model)
+    return
+end
+
 function construct_device!(
     container::OptimizationContainer,
     sys::PSY.System,

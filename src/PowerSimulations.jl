@@ -53,6 +53,7 @@ export LossLessLine
 ######## Load Models ########
 export StaticPowerLoad
 export PowerLoadInterruption
+export PowerLoadShift
 export PowerLoadDispatch
 ######## Renewable Formulations ########
 export RenewableFullDispatch

@@ -59,7 +59,7 @@ function get_template_nomin_ed_simulation(network = CopperPlatePowerModel)
     set_device_model!(template, ThermalStandard, ThermalDispatchNoMin)
     set_device_model!(template, RenewableDispatch, RenewableFullDispatch)
     set_device_model!(template, PowerLoad, StaticPowerLoad)
-    set_device_model!(template, InterruptiblePowerLoad, PowerLoadDispatch)
+    set_device_model!(template, InterruptiblePowerLoad, PowerLoadDispatch, ShiftablePowerLoad)
     set_device_model!(template, HydroEnergyReservoir, HydroDispatchRunOfRiver)
     return template
 end
@@ -69,7 +69,7 @@ function get_template_hydro_st_uc(network = CopperPlatePowerModel)
     set_device_model!(template, ThermalStandard, ThermalStandardUnitCommitment),
     set_device_model!(template, RenewableDispatch, RenewableFullDispatch),
     set_device_model!(template, PowerLoad, StaticPowerLoad),
-    set_device_model!(template, InterruptiblePowerLoad, PowerLoadDispatch),
+    set_device_model!(template, InterruptiblePowerLoad, PowerLoadDispatch, ShiftablePowerLoad),
     set_device_model!(template, HydroEnergyReservoir, HydroDispatchReservoirStorage),
     return template
 end
@@ -79,7 +79,7 @@ function get_template_hydro_st_ed(network = CopperPlatePowerModel, duals = [])
     set_device_model!(template, ThermalStandard, ThermalBasicDispatch)
     set_device_model!(template, RenewableDispatch, RenewableFullDispatch)
     set_device_model!(template, PowerLoad, StaticPowerLoad)
-    set_device_model!(template, InterruptiblePowerLoad, PowerLoadDispatch)
+    set_device_model!(template, InterruptiblePowerLoad, PowerLoadDispatch, ShiftablePowerLoad)
     set_device_model!(template, HydroEnergyReservoir, HydroDispatchReservoirStorage)
     return template
 end

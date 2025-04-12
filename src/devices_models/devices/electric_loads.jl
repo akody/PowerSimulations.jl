@@ -9,6 +9,12 @@ get_variable_binary(::ActivePowerVariable, ::Type{<:PSY.ElectricLoad}, ::Abstrac
 get_variable_lower_bound(::ActivePowerVariable, d::PSY.ElectricLoad, ::AbstractLoadFormulation) = 0.0
 get_variable_upper_bound(::ActivePowerVariable, d::PSY.ElectricLoad, ::AbstractLoadFormulation) = PSY.get_max_active_power(d)
 
+########################### ActivePowerVariable, PowerLoadShift ####################################
+
+get_variable_binary(::ShiftedActivePowerVariable, ::Type{<:PSY.ElectricLoad}, ::AbstractLoadFormulation) = false
+get_variable_lower_bound(::ShiftedActivePowerVariable, d::PSY.PowerLoadShift, ::AbstractLoadFormulation) = nothing
+get_variable_upper_bound(::ShiftedActivePowerVariable, d::PSY.PowerLoadShift, ::AbstractLoadFormulation) = nothing
+
 ########################### ReactivePowerVariable, ElectricLoad ####################################
 
 get_variable_binary(::ReactivePowerVariable, ::Type{<:PSY.ElectricLoad}, ::AbstractLoadFormulation) = false
@@ -25,7 +31,7 @@ get_multiplier_value(::ReactivePowerTimeSeriesParameter, d::PSY.ElectricLoad, ::
 get_multiplier_value(::TimeSeriesParameter, d::PSY.ElectricLoad, ::AbstractControllablePowerLoadFormulation) = PSY.get_max_active_power(d)
 
 
-########################Objective Function##################################################
+######################## Objective Function ##################################################
 proportional_cost(cost::Nothing, ::OnVariable, ::PSY.ElectricLoad, ::AbstractControllablePowerLoadFormulation)=1.0
 proportional_cost(cost::PSY.OperationalCost, ::OnVariable, ::PSY.ElectricLoad, ::AbstractControllablePowerLoadFormulation)=PSY.get_fixed(cost)
 
@@ -42,7 +48,18 @@ function get_default_time_series_names(
 )
     return Dict{Type{<:TimeSeriesParameter}, String}(
         ActivePowerTimeSeriesParameter => "max_active_power",
-        ReactivePowerTimeSeriesParameter => "max_active_power",
+        ReactivePowerTimeSeriesParameter => "max_reactive_power",
+    )
+end
+
+function get_default_time_series_names(
+    ::Type{<:PSY.PowerLoadShift},
+    ::Type{<:Union{FixedOutput, AbstractLoadFormulation}},
+)
+    return Dict{Type{<:TimeSeriesParameter}, String}(
+        ActivePowerTimeSeriesParameter => "active_power",
+        UpperBoundActivePowerTimeSeriesParameter => "upper_bound_active_power",
+        LowerBoundActivePowerTimeSeriesParameter => "lower_bound_active_power",
     )
 end
 
@@ -92,6 +109,8 @@ function add_constraints!(
     end
 end
 
+####################################### Active Power Constraints #########################
+
 function add_constraints!(
     container::OptimizationContainer,
     ::Type{ActivePowerVariableLimitsConstraint},
@@ -132,6 +151,113 @@ function add_constraints!(
     return
 end
 
+function add_constraints!(
+    container::OptimizationContainer,
+    T::Type{<:ShiftedActivePowerBalanceConstraint},
+    U::Type{<:ShiftedActivePowerVariable},
+    devices::IS.FlattenIteratorWrapper{V},
+) where {V <: PSY.PowerLoadShift}
+
+    jump_model = get_jump_model(container)
+    time_steps = get_time_steps(container)
+    num_time_steps = length(time_steps)
+
+    p_shift = get_variable(container, U(), V)
+    for d in devices
+        name = PSY.get_name(d)
+        Tb = get_load_balance_time_horizon(d)
+        for k in 1:ceil(num_time_steps/get_load_balance_time_horizon(d))
+            JuMP.@constraint(jump_model, sum(p_shift[name, t] for t in (k-1)*Tb+1:minimum(k*Tb,num_time_steps)) == 0.0)
+        end
+    end
+    return
+end
+
+function add_constraints!(
+    container::OptimizationContainer,
+    T::Type{<:ShiftedActivePowerVariableLimitsConstraint},
+    U::Type{<:ShiftedActivePowerVariable},
+    devices::IS.FlattenIteratorWrapper{V},
+) where {V <: PSY.PowerLoadShift}
+
+    param_array_activepower = get_parameter_array(container, ActivePowerTimeSeriesParameter(), V)
+    param_multiplier_activepower = get_parameter_multiplier_array(container, ActivePowerTimeSeriesParameter(), V)
+    jump_model = get_jump_model(container)
+    time_steps = axes(constraint_container)[2]
+
+    param_array_lb = get_parameter_array(container, LowerBoundActivePowerTimeSeriesParameter(), V)
+    param_multiplier_lb = get_parameter_multiplier_array(container, LowerBoundActivePowerTimeSeriesParameter(), V)
+
+    param_array_ub = get_parameter_array(container, UpperBoundActivePowerTimeSeriesParameter(), V)
+    param_multiplier_ub = get_parameter_multiplier_array(container, UpperBoundActivePowerTimeSeriesParameter(), V)
+
+    lower_bound_constraint = add_constraints_container!(
+        container,
+        T(),
+        V,
+        [PSY.get_name(d) for d in devices],
+        time_steps; 
+        meta = "lb"
+    )
+    upper_bound_constraint = add_constraints_container!(
+        container,
+        T(),
+        V,
+        [PSY.get_name(d) for d in devices],
+        time_steps; 
+        meta = "ub"
+    )
+    p_shift = get_variable(container, U(), V)
+    for t in time_steps, d in devices
+        name = PSY.get_name(d)
+        if param_array[name, t] < 0.0
+            error("Device $d has a negative load.")
+        elseif param_array[name, t] < 0.0
+            error("Device $d has a negative lower bound for the active power load.")
+        end
+        lower_bound_constraint[name, t] = JuMP.@constraint(jump_model, p_shift[name, t] >= param_array_lb[name,t] * param_multiplier_lb[name, t] - param_array_activepower[name, t] * param_multiplier_activepower[name, t])
+        upper_bound_constraint[name, t] = JuMP.@constraint(jump_model, p_shift[name, t] <= param_array_ub[name,t] * param_multiplier_ub[name, t] - param_array_activepower[name, t] * param_multiplier_activepower[name, t])
+    end
+    return
+end
+
+function add_constraints!(
+    container::OptimizationContainer,
+    T::Type{<:ShiftedActivePowerForwardConstraint},
+    U::Type{<:ShiftedActivePowerVariable},
+    devices::IS.FlattenIteratorWrapper{V},
+) where {V <: PSY.PowerLoadShift}
+
+    jump_model = get_jump_model(container)
+    time_steps = axes(constraint_container)[2]
+    num_time_steps = length(time_steps)
+
+    shift_power_forward_constraint = add_constraints_container!(
+        container,
+        T(),
+        V,
+        [PSY.get_name(d) for d in devices],
+        time_steps; 
+        meta = "shift_load_forward_only"
+    )
+    p_shift = get_variable(container, U(), V)
+    for d in devices
+        name = PSY.get_name(d)
+        Tb = get_load_balance_time_horizon(d)
+        for k in 1:ceil(num_time_steps/Tb)
+            for t in (k-1)*Tb+1:minimum(k*Tb,num_time_steps)
+                if t==(k-1)*Tb+1
+                    shift_power_forward_constraint[name, t] = JuMP.@constraint(jump_model, p_shift[name, t] <= 0.0)
+                else
+                    shift_power_forward_constraint[name, t] = JuMP.@constraint(jump_model, p_shift[name, t] <= sum(p_shift[name, i] for i in (k-1)*Tb+1:t-1))
+                end
+            end
+        end
+    end
+    return
+end
+
+
 ############################## FormulationControllable Load Cost ###########################
 function objective_function!(
     container::OptimizationContainer,
@@ -152,3 +278,16 @@ function objective_function!(
     add_proportional_cost!(container, OnVariable(), devices, U())
     return
 end
+
+function objective_function!(
+    container::OptimizationContainer,
+    devices::IS.FlattenIteratorWrapper{T},
+    ::DeviceModel{T, U},
+    ::Type{<:PM.AbstractPowerModel},
+) where {T <: PSY.ControllableLoad, U <: PowerLoadShift}
+    add_variable_cost!(container, ShiftActivePowerVariable(), devices, U())
+    return
+end
+
+
+### want 

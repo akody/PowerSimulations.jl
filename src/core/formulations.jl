@@ -68,6 +68,11 @@ Formulation type to enable (binary) load interruptions
 struct PowerLoadInterruption <: AbstractControllablePowerLoadFormulation end
 
 """
+Formulation type to enable (continuous) shift in load to later time periods
+"""
+struct PowerLoadShift <: AbstractControllablePowerLoadFormulation end
+
+"""
 Formulation type to enable (continuous) load interruption dispatch
 """
 struct PowerLoadDispatch <: AbstractControllablePowerLoadFormulation end

@@ -6,6 +6,13 @@ Docs abbreviation: ``p``
 struct ActivePowerVariable <: VariableType end
 
 """
+Struct to dispatch the creation of Shifted Active Power Variables
+
+Docs abbreviation: ``p^\\text{shift}``
+"""
+struct ShiftedActivePowerVariable <: VariableType end
+
+"""
 Struct to dispatch the creation of Active Power Variables above minimum power for Thermal Compact formulations
 
 Docs abbreviation: ``\\Delta p``
