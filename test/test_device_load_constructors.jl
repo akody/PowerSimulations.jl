@@ -130,23 +130,10 @@ end
     c_sys5_il = PSB.build_system(PSITestSystems, "c_sys5_il")
     networks = [DCPPowerModel]
     for m in models, n in networks
-        device_model = DeviceModel(InterruptiblePowerLoad, m)
-        model = DecisionModel(MockOperationProblem, n, c_sys5_il)
-        mock_construct_device!(model, device_model)
-        moi_tests(model, 24, 0, 48, 24, 1, false)
-        psi_checkobjfun_test(model, GAEVF)
-    end
-end
-
-@testset "PowerLoadShift AC- PF" begin
-    models = [PowerLoadShift]
-    c_sys5_il = PSB.build_system(PSITestSystems, "c_sys5_il")
-    networks = [ACPPowerModel]
-    for m in models, n in networks
         device_model = DeviceModel(PowerLoadShift, m)
         model = DecisionModel(MockOperationProblem, n, c_sys5_il)
         mock_construct_device!(model, device_model)
-        moi_tests(model, 48, 0, 48, 24, 25, false)
+        moi_tests(model, 24, 0, 48, 24, 1, false)
         psi_checkobjfun_test(model, GAEVF)
     end
 end

@@ -12,8 +12,8 @@ get_variable_upper_bound(::ActivePowerVariable, d::PSY.ElectricLoad, ::AbstractL
 ########################### ActivePowerVariable, PowerLoadShift ####################################
 
 get_variable_binary(::ShiftedActivePowerVariable, ::Type{<:PSY.ElectricLoad}, ::AbstractLoadFormulation) = false
-get_variable_lower_bound(::ShiftedActivePowerVariable, d::PSY.PowerLoadShift, ::AbstractLoadFormulation) = nothing
-get_variable_upper_bound(::ShiftedActivePowerVariable, d::PSY.PowerLoadShift, ::AbstractLoadFormulation) = nothing
+get_variable_lower_bound(::ShiftedActivePowerVariable, d::PowerLoadShift, ::AbstractLoadFormulation) = nothing
+get_variable_upper_bound(::ShiftedActivePowerVariable, d::PowerLoadShift, ::AbstractLoadFormulation) = nothing
 
 ########################### ReactivePowerVariable, ElectricLoad ####################################
 
@@ -53,7 +53,7 @@ function get_default_time_series_names(
 end
 
 function get_default_time_series_names(
-    ::Type{<:PSY.PowerLoadShift},
+    ::Type{<:PowerLoadShift},
     ::Type{<:Union{FixedOutput, AbstractLoadFormulation}},
 )
     return Dict{Type{<:TimeSeriesParameter}, String}(
@@ -156,7 +156,7 @@ function add_constraints!(
     T::Type{<:ShiftedActivePowerBalanceConstraint},
     U::Type{<:ShiftedActivePowerVariable},
     devices::IS.FlattenIteratorWrapper{V},
-) where {V <: PSY.PowerLoadShift}
+) where {V <: PowerLoadShift}
 
     jump_model = get_jump_model(container)
     time_steps = get_time_steps(container)
@@ -178,7 +178,7 @@ function add_constraints!(
     T::Type{<:ShiftedActivePowerVariableLimitsConstraint},
     U::Type{<:ShiftedActivePowerVariable},
     devices::IS.FlattenIteratorWrapper{V},
-) where {V <: PSY.PowerLoadShift}
+) where {V <: PowerLoadShift}
 
     param_array_activepower = get_parameter_array(container, ActivePowerTimeSeriesParameter(), V)
     param_multiplier_activepower = get_parameter_multiplier_array(container, ActivePowerTimeSeriesParameter(), V)
@@ -226,7 +226,7 @@ function add_constraints!(
     T::Type{<:ShiftedActivePowerForwardConstraint},
     U::Type{<:ShiftedActivePowerVariable},
     devices::IS.FlattenIteratorWrapper{V},
-) where {V <: PSY.PowerLoadShift}
+) where {V <: PowerLoadShift}
 
     jump_model = get_jump_model(container)
     time_steps = axes(constraint_container)[2]
@@ -288,6 +288,3 @@ function objective_function!(
     add_variable_cost!(container, ShiftActivePowerVariable(), devices, U())
     return
 end
-
-
-### want 
